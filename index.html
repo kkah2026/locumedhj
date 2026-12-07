@@ -436,16 +436,38 @@ function viewUpcoming(){
     S.mine=j.bookings;CUTOFF=j.cutoff||CUTOFF;
     var l=$('#list');
     if(!j.bookings.length){l.innerHTML='<div class="empty fade">No upcoming bookings yet.<br><button class="link" id="go">Book a slot</button></div>';$('#go').onclick=viewBook;return}
-    l.innerHTML=j.bookings.map(function(b){return '<div class="card item fade"><div class="r"><h3>'+fmtLong(b.date)+'</h3></div><div class="r"><span>'+b.label+' · <span class="badge">'+(SEATNAME[b.seat]||b.seat)+'</span></span>'+(b.canCancel?'<button class="link" style="color:var(--bad)" data-id="'+b.id+'">Cancel</button>':'')+'</div>'+(b.canCancel?'<p class="hint">Free cancellation until '+cancelDeadline(b,j.cutoff)+'</p>':warnBox('Cancellation is closed','This slot starts within '+j.cutoff+' hours. You must <b>find a replacement yourself</b>, then contact the admin to cancel your slot and pass it to the new booker.'))+'<p class="hint">Ref '+b.id+'</p></div>'}).join('');
+    l.innerHTML=j.bookings.map(function(b){
+      var late=!b.canCancel;
+      return '<div class="card item fade"><div class="r"><h3>'+fmtLong(b.date)+'</h3></div><div class="r"><span>'+b.label+' · <span class="badge">'+(SEATNAME[b.seat]||b.seat)+'</span></span></div>'+
+      (late?warnBox('Last-minute: cancellation is closed','This slot starts within '+j.cutoff+' hours. You must <b>find a replacement</b> and transfer the slot to them using their IC number.'):'<p class="hint">Free cancellation until '+cancelDeadline(b,j.cutoff)+'</p>')+
+      '<div class="two" style="margin-top:6px">'+(b.canTransfer?'<button class="btn ghost" style="margin:6px 0 0;min-height:44px;font-size:15px" data-tr="'+b.id+'">Transfer</button>':'')+(b.canCancel?'<button class="btn ghost" style="margin:6px 0 0;min-height:44px;font-size:15px;color:var(--bad)" data-id="'+b.id+'">Cancel</button>':'')+'</div><p class="hint">Ref '+b.id+'</p></div>'}).join('');
+    var find=function(id){return S.mine.filter(function(m){return m.id===id})[0]};
     $$('[data-id]',l).forEach(function(x){x.onclick=function(){
-      var b=S.mine.filter(function(m){return m.id===x.dataset.id})[0];
+      var b=find(x.dataset.id);
       openSheet('<h3>Cancel this booking?</h3><p class="muted">'+fmtLong(b.date)+'<br>'+b.label+'</p><button class="btn danger" id="yes">Yes, cancel booking</button><button class="btn ghost" data-close>Keep it</button>');
       $('#yes').onclick=function(){var y=$('#yes');busy(y,true,'Cancelling…');
         api('cancel',{token:S.session.token,id:b.id}).then(function(){S.avail=null;closeSheet();toast('Booking cancelled');viewMine('up')},function(e){closeSheet();fail(e)})};
     }});
+    $$('[data-tr]',l).forEach(function(x){x.onclick=function(){transferSheet(find(x.dataset.tr))}});
   },fail);
 }
 
+
+function transferSheet(b){
+  openSheet('<h3>Transfer this slot</h3><p class="muted">'+fmtLong(b.date)+'<br>'+b.label+' · '+(SEATNAME[b.seat]||b.seat)+'</p><label class="lbl" for="tic">Replacement\'s IC number</label><input id="tic" class="big" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="000000000000"><p class="hint" id="th">The person must already be registered and have a matching role.</p><div id="tr"></div><button class="btn ghost" data-close>Close</button>');
+  var t=$('#tic'),go=false;setTimeout(function(){t.focus()},300);
+  t.addEventListener('input',function(){
+    t.value=t.value.replace(/\D/g,'').slice(0,12);$('#tr').innerHTML='';t.classList.remove('bad');
+    $('#th').textContent=t.value.length<12?t.value.length+'/12 digits':'Checking…';
+    if(t.value.length<12||go)return;go=true;
+    api('transfer',{token:S.session.token,id:b.id,ic:t.value}).then(function(r){
+      go=false;var p=r.preview;$('#th').textContent='';
+      $('#tr').innerHTML='<div class="card fade" style="padding:14px;margin-top:12px"><b>'+esc(p.name)+'</b> <span class="badge">'+(ROLE[p.role]?ROLE[p.role].short:p.role)+'</span><p class="hint">This slot moves to them immediately and you are released. They will get the confirmation email and calendar invite.</p></div><button class="btn" id="tgo">Confirm transfer</button>';
+      $('#tgo').onclick=function(){var g=$('#tgo');busy(g,true,'Transferring…');
+        api('transfer',{token:S.session.token,id:b.id,ic:t.value,confirm:true}).then(function(){S.avail=null;closeSheet();toast('Slot transferred');viewMine('up')},function(e){busy(g,false);fail(e)})};
+    },function(e){go=false;t.classList.add('bad','shake');setTimeout(function(){t.classList.remove('shake')},400);$('#th').textContent='';$('#tr').innerHTML='<p class="fe">'+esc(e.message||'Could not check this IC.')+'</p>'});
+  });
+}
 
 var MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function monthName(m){return MONTHS[+m.slice(5,7)-1]+' '+m.slice(0,4)}
