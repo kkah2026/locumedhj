@@ -69,7 +69,7 @@ a{color:var(--brand)}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:10px 2px 14px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 /* settings */
-.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:12px}
 .seg label{position:relative}.seg input{position:absolute;opacity:0;inset:0;cursor:pointer}
 .seg span{display:grid;place-items:center;height:44px;border:1.5px solid var(--line);border-radius:12px;font-weight:600;background:var(--bg)}
 .seg input:checked+span{background:var(--brand-l);border-color:var(--brand);color:var(--brand-d)}
@@ -336,21 +336,24 @@ function diffDays(a,b){return Math.round((pd(b)-pd(a))/86400000)}
 function renderWin(){
   var w=INFO.window,lim=iso(new Date(pd(INFO.today).getTime()+INFO.cap*86400000));
   $('#win').innerHTML='<h2>Advance booking window</h2><p class="sub" style="margin:2px 0 12px">How far ahead people can book.</p>'+
-  '<div class="seg"><label><input type="radio" name="wm" value="days"'+(w.mode==='days'?' checked':'')+'><span>Number of days</span></label><label><input type="radio" name="wm" value="date"'+(w.mode==='date'?' checked':'')+'><span>Until a date</span></label></div>'+
+  '<div class="seg"><label><input type="radio" name="wm" value="months"'+(w.mode==='months'?' checked':'')+'><span>By month</span></label><label><input type="radio" name="wm" value="days"'+(w.mode==='days'?' checked':'')+'><span>Number of days</span></label><label><input type="radio" name="wm" value="date"'+(w.mode==='date'?' checked':'')+'><span>Until a date</span></label></div>'+
+  '<div id="wm2"'+(w.mode==='months'?'':' hidden')+'><label class="f">Book until the end of…</label><div class="chips">'+[[0,'This month'],[1,'Next month'],[2,'In 2 months'],[3,'In 3 months']].map(function(x){return '<button type="button" data-m="'+x[0]+'"'+(w.mode==='months'&&w.months===x[0]?' class="on"':'')+'>'+x[1]+'</button>'}).join('')+'</div><input type="hidden" id="wmn" value="'+w.months+'"></div>'+
   '<div id="wd"'+(w.mode==='days'?'':' hidden')+'><label class="f">Days from today (1–'+INFO.cap+')<input type="number" id="wn" min="1" max="'+INFO.cap+'" inputmode="numeric" value="'+w.days+'"></label><div class="chips">'+[30,50,60,90].map(function(n){return '<button type="button" data-n="'+n+'"'+(w.mode==='days'&&w.days===n?' class="on"':'')+'>'+n+' days</button>'}).join('')+'</div></div>'+
   '<div id="wt"'+(w.mode==='date'?'':' hidden')+'><label class="f">Last bookable date<input type="date" id="wu" min="'+INFO.today+'" max="'+lim+'" value="'+(w.until||INFO.max)+'"></label></div>'+
   '<div class="note" id="wsum"></div><button class="btn" id="wsave" style="width:100%;margin-top:12px">Save booking window</button>';
   var sum=function(){var m=$('input[name=wm]:checked').value,t=INFO.today,end;
-    if(m==='days'){var n=Math.floor(+$('#wn').value);end=n>=1?iso(new Date(pd(t).getTime()+n*86400000)):null}else end=$('#wu').value||null;
+    if(m==='months'){var d=pd(t);end=iso(new Date(d.getFullYear(),d.getMonth()+1+(+$('#wmn').value),0))}
+    else if(m==='days'){var n=Math.floor(+$('#wn').value);end=n>=1?iso(new Date(pd(t).getTime()+n*86400000)):null}else end=$('#wu').value||null;
     $('#wsum').innerHTML=end?'Users can book up to <b>'+esc(fmt(end))+'</b> ('+diffDays(t,end)+' days from today).':'Enter a valid value.'};
-  $$('input[name=wm]').forEach(function(r){r.onchange=function(){$('#wd').hidden=r.value!=='days'||!r.checked;$('#wt').hidden=r.value!=='date'||!r.checked;sum();fit()}});
+  $$('input[name=wm]').forEach(function(r){r.onchange=function(){$('#wm2').hidden=r.value!=='months'||!r.checked;$('#wd').hidden=r.value!=='days'||!r.checked;$('#wt').hidden=r.value!=='date'||!r.checked;sum();fit()}});
   $('#wn').oninput=function(){$$('#wd .chips button').forEach(function(b){b.classList.toggle('on',+b.dataset.n===+$('#wn').value)});sum()};
   $('#wu').oninput=sum;
+  $$('#wm2 .chips button').forEach(function(b){b.onclick=function(){$('#wmn').value=b.dataset.m;$$('#wm2 .chips button').forEach(function(x){x.classList.toggle('on',x===b)});sum()}});
   $$('#wd .chips button').forEach(function(b){b.onclick=function(){$('#wn').value=b.dataset.n;$('#wn').oninput()}});
   sum();
   $('#wsave').onclick=function(){
     var m=$('input[name=wm]:checked').value,btn=$('#wsave');btn.disabled=true;
-    api('adminSetWindow',m==='days'?{mode:'days',days:$('#wn').value}:{mode:'date',until:$('#wu').value}).then(function(j){
+    api('adminSetWindow',m==='months'?{mode:'months',months:$('#wmn').value}:m==='days'?{mode:'days',days:$('#wn').value}:{mode:'date',until:$('#wu').value}).then(function(j){
       INFO.window=j.window;INFO.max=j.max;$('#to').value=j.max;toast('Saved. Users can now book until '+fmt(j.max)+'.');renderWin();renderCal()
     },function(e){toast(e.message)}).then(function(){btn.disabled=false});
   };
