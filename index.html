@@ -101,6 +101,29 @@ dl{display:grid;grid-template-columns:90px 1fr;gap:8px 12px;margin:0}dt{color:va
 #toast.on{opacity:1;transform:translate(-50%,0)}
 .fade{animation:f .3s ease}@keyframes f{from{opacity:0;transform:translateY(8px)}}
 
+
+/* flip clock */
+.rel{text-align:center;padding:18px 12px 14px;margin-top:14px;background:linear-gradient(160deg,var(--card),var(--brand-l))}
+.rl{font-weight:700;font-size:15px;margin-bottom:12px}
+.clock{display:flex;justify-content:center;gap:10px}
+.ug{display:grid;gap:6px;justify-items:center}.ug small{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.pair{display:flex;gap:3px}
+.dg{position:relative;width:30px;height:46px;perspective:260px;font:800 28px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:#fff}
+.dg .h{position:absolute;left:0;right:0;height:50%;overflow:hidden;background:#1d2e38;backface-visibility:hidden}
+.dg .h b{position:absolute;left:0;right:0;height:200%;display:grid;place-items:center;font-weight:800}
+.dg .u,.dg .fu{top:0;border-radius:7px 7px 0 0}.dg .l,.dg .fl{bottom:0;border-radius:0 0 7px 7px;background:#16242d}
+.dg .u b,.dg .fu b{top:0}.dg .l b,.dg .fl b{bottom:0}
+.dg .fu{transform-origin:50% 100%;z-index:2}.dg .fl{transform-origin:50% 0;transform:rotateX(90deg);z-index:2}
+.dg.go .fu{animation:fu .29s ease-in forwards}.dg.go .fl{animation:fl .29s .29s ease-out forwards}
+@keyframes fu{to{transform:rotateX(-90deg)}}@keyframes fl{to{transform:rotateX(0)}}
+.dg::after{content:"";position:absolute;left:0;right:0;top:calc(50% - 1px);height:2px;background:rgba(0,0,0,.55);z-index:4}
+.dg{box-shadow:0 4px 10px rgba(16,24,40,.25);border-radius:7px}
+@media(max-width:360px){.clock{gap:6px}.dg{width:26px;height:40px;font-size:24px}}
+/* limit bar */
+.qb{margin-top:12px;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r);background:var(--card)}
+.qb .r{display:flex;justify-content:space-between;font-size:14px}.qb small{display:block;margin-top:8px;color:var(--muted);font-size:12.5px;line-height:1.4}
+.qb.full{border-color:var(--bad)}.qb.full .pg i{background:var(--bad)}
+
 /* ---------- motion & polish ---------- */
 :root{--ease:cubic-bezier(.2,.8,.2,1);--spring:cubic-bezier(.32,.72,0,1)}
 body{background:var(--bg) radial-gradient(60rem 30rem at 50% -10rem,var(--brand-l),transparent 70%) no-repeat}
@@ -370,22 +393,25 @@ function viewRegister(ic,edit){
 function myType(){var r=S.session.profile.role;return r==='MO'?'mo':r==='AMO'?'amo':'sn'}
 var SEATNAME={MO1:'MO 1',MO2:'MO 2',AMO:'AMO',SN:'SN'};
 function dayState(d){
+  if(d.off)return 'closed';
   var t=myType(),open=false,all=true;
   d.slots.forEach(function(s){if(!s.closed){all=false;if(s[t].left>0)open=true}});
   return all?'closed':open?'open':'full';
 }
 function loadBook(force){
   if(!force&&S.avail&&Date.now()-S.availAt<60000&&S.mine)return Promise.resolve();
-  return Promise.all([api('availability',null,true),api('mine',{token:S.session.token})]).then(function(r){S.avail=r[0];S.availAt=Date.now();S.mine=r[1].bookings;CUTOFF=r[1].cutoff||CUTOFF});
+  return Promise.all([api('availability',null,true),api('mine',{token:S.session.token}),api('status',{token:S.session.token})]).then(function(r){S.avail=r[0];S.availAt=Date.now();S.mine=r[1].bookings;CUTOFF=r[1].cutoff||CUTOFF;S.status=r[2]});
 }
 function viewBook(){
-  tabs(true,'book');
+  tabs(true,'book');stopClock();
   var p=S.session.profile;
   app.innerHTML='<section class="card fade"><div class="me"><div class="av">'+esc(p.name.charAt(0))+'</div><div style="flex:1;min-width:0"><b>'+esc(p.name)+'</b><small><span class="badge">'+ROLE[p.role].short+'</span> '+esc(p.regNo)+'</small></div></div>'+
   '<div style="display:flex;gap:4px;margin-top:8px"><button class="link" id="ed">Edit details</button><button class="link" id="lo">Sign out</button></div></section>'+
+  '<div id="rel"></div><div id="qb"></div>'+
   '<h2 class="sec" style="font-size:16px">Choose a date <span id="mon"></span></h2><div class="dates" id="dates"><div class="sk" style="flex:0 0 58px;height:84px"></div><div class="sk" style="flex:0 0 58px;height:84px"></div><div class="sk" style="flex:0 0 58px;height:84px"></div><div class="sk" style="flex:0 0 58px;height:84px"></div><div class="sk" style="flex:0 0 58px;height:84px"></div></div><div class="slots" id="slots"><div class="sk" style="height:110px"></div><div class="sk" style="height:110px"></div></div>';
   $('#ed').onclick=function(){viewRegister(p.ic,true)};$('#lo').onclick=logout;
   loadBook().then(function(){
+    renderStatus();
     var days=S.avail.days;
     if(!S.sel||!days.some(function(d){return d.date===S.sel}))S.sel=(days.filter(function(d){return dayState(d)==='open'})[0]||days[0]).date;
     $('#dates').innerHTML=days.map(function(d){var dt=pd(d.date);return '<button class="d '+dayState(d)+'" data-d="'+d.date+'" aria-label="'+fmtLong(d.date)+'"><small>'+dt.toLocaleDateString('en-MY',{weekday:'short'})+'</small><b>'+dt.getDate()+'</b><i></i></button>'}).join('');
@@ -398,7 +424,8 @@ function paint(scroll){
   $$('.d').forEach(function(b){var on=b.dataset.d===S.sel;b.classList.toggle('sel',on);if(on&&scroll)b.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'})});
   $('#mon').textContent=pd(S.sel).toLocaleDateString('en-MY',{month:'long',year:'numeric'});
   var t=myType(),p=S.session.profile;
-  var h='<div class="sec" style="margin-top:6px"><b>'+fmtLong(d.date)+'</b>'+(d.holiday?'<span class="badge hol">Public holiday</span>':'')+'</div>';
+  var h='<div class="sec" style="margin-top:6px"><b>'+fmtLong(d.date)+'</b>'+(d.holiday?'<span class="badge hol">Public holiday</span>':d.off?'<span class="badge hol">Non-working day</span>':'')+'</div>';
+  if(d.off)h+='<div class="empty">No slots on this day.</div>';
   h+=d.slots.map(function(s,i){
     var mine=S.mine.filter(function(b){return b.date===d.date&&b.slot===s.key})[0];
     var st=s.closed?'closed':mine?'booked':s[t].left<=0?'full':'open';
@@ -433,7 +460,7 @@ function viewMine(tab){
 function viewUpcoming(){
   app.insertAdjacentHTML("beforeend",'<div id="list"><div class="sk" style="height:96px;margin-bottom:12px"></div><div class="sk" style="height:96px"></div></div>');
   api('mine',{token:S.session.token}).then(function(j){
-    S.mine=j.bookings;CUTOFF=j.cutoff||CUTOFF;
+    S.mine=j.bookings;CUTOFF=j.cutoff||CUTOFF;if(j.freezeDays!=null)FREEZE=j.freezeDays;
     var l=$('#list');
     if(!j.bookings.length){l.innerHTML='<div class="empty fade">No upcoming bookings yet.<br><button class="link" id="go">Book a slot</button></div>';$('#go').onclick=viewBook;return}
     l.innerHTML=j.bookings.map(function(b){
@@ -444,7 +471,7 @@ function viewUpcoming(){
     var find=function(id){return S.mine.filter(function(m){return m.id===id})[0]};
     $$('[data-id]',l).forEach(function(x){x.onclick=function(){
       var b=find(x.dataset.id);
-      openSheet('<h3>Cancel this booking?</h3><p class="muted">'+fmtLong(b.date)+'<br>'+b.label+'</p><button class="btn danger" id="yes">Yes, cancel booking</button><button class="btn ghost" data-close>Keep it</button>');
+      openSheet('<h3>Cancel this booking?</h3><p class="muted">'+fmtLong(b.date)+'<br>'+b.label+'</p>'+fzNote()+'<button class="btn danger" id="yes">Yes, cancel booking</button><button class="btn ghost" data-close>Keep it</button>');
       $('#yes').onclick=function(){var y=$('#yes');busy(y,true,'Cancelling…');
         api('cancel',{token:S.session.token,id:b.id}).then(function(){S.avail=null;closeSheet();toast('Booking cancelled');viewMine('up')},function(e){closeSheet();fail(e)})};
     }});
@@ -462,7 +489,7 @@ function transferSheet(b){
     if(t.value.length<12||go)return;go=true;
     api('transfer',{token:S.session.token,id:b.id,ic:t.value}).then(function(r){
       go=false;var p=r.preview;$('#th').textContent='';
-      $('#tr').innerHTML='<div class="card fade" style="padding:14px;margin-top:12px"><b>'+esc(p.name)+'</b> <span class="badge">'+(ROLE[p.role]?ROLE[p.role].short:p.role)+'</span><p class="hint">This slot moves to them immediately and you are released. They will get the confirmation email and calendar invite.</p></div><button class="btn" id="tgo">Confirm transfer</button>';
+      $('#tr').innerHTML='<div class="card fade" style="padding:14px;margin-top:12px"><b>'+esc(p.name)+'</b> <span class="badge">'+(ROLE[p.role]?ROLE[p.role].short:p.role)+'</span><p class="hint">This slot moves to them immediately and you are released. They will get the confirmation email and calendar invite.</p>'+fzNote()+'</div><button class="btn" id="tgo">Confirm transfer</button>';
       $('#tgo').onclick=function(){var g=$('#tgo');busy(g,true,'Transferring…');
         api('transfer',{token:S.session.token,id:b.id,ic:t.value,confirm:true}).then(function(){S.avail=null;closeSheet();toast('Slot transferred');viewMine('up')},function(e){busy(g,false);fail(e)})};
     },function(e){go=false;t.classList.add('bad','shake');setTimeout(function(){t.classList.remove('shake')},400);$('#th').textContent='';$('#tr').innerHTML='<p class="fe">'+esc(e.message||'Could not check this IC.')+'</p>'});
@@ -518,6 +545,46 @@ function getReport(m,mode,btn){
   },function(e){btn.disabled=false;btn.textContent=t;fail(e)});
 }
 
+
+
+/* ---------- release countdown (flip clock) + limits ---------- */
+var CLK=null,FREEZE=30;
+var fzNote=function(){return FREEZE>0?'<p class="hint" style="margin:8px 0 0">⚠️ After this, you cannot make new bookings for <b>'+FREEZE+' days</b>.</p>':''};
+function mkDigit(){var e=document.createElement('div');e.className='dg';e.innerHTML='<div class="h u"><b>0</b></div><div class="h l"><b>0</b></div><div class="h fu"><b>0</b></div><div class="h fl"><b>0</b></div>';e.v='0';return e}
+function setDigit(e,v,instant){
+  if(e.v===v)return;var c=e.children;
+  if(instant){for(var i=0;i<4;i++)c[i].firstChild.textContent=v;e.v=v;return}
+  c[0].firstChild.textContent=v;c[2].firstChild.textContent=e.v;c[3].firstChild.textContent=v;
+  e.classList.remove('go');void e.offsetWidth;e.classList.add('go');e.v=v;
+  clearTimeout(e.t);e.t=setTimeout(function(){c[1].firstChild.textContent=v;c[2].firstChild.textContent=v;e.classList.remove('go')},580);
+}
+function stopClock(){if(CLK){clearInterval(CLK);CLK=null}}
+function startClock(target,skew){
+  stopClock();var box=$('#clk');if(!box)return;
+  var units=[['d','Days'],['h','Hours'],['m','Minutes'],['s','Seconds']],cells={};
+  box.innerHTML='';
+  units.forEach(function(u){var g=document.createElement('div');g.className='ug';var p=document.createElement('div');p.className='pair';var a=mkDigit(),b=mkDigit();p.appendChild(a);p.appendChild(b);g.appendChild(p);g.insertAdjacentHTML('beforeend','<small>'+u[1]+'</small>');box.appendChild(g);cells[u[0]]=[a,b]});
+  var first=true;
+  function tick(){
+    if(!document.body.contains(box)){stopClock();return}
+    var rem=Math.max(0,target-(Date.now()+skew)),v={d:Math.floor(rem/864e5),h:Math.floor(rem%864e5/36e5),m:Math.floor(rem%36e5/6e4),s:Math.floor(rem%6e4/1e3)};
+    for(var k in v){var t=(v[k]<10?'0':'')+v[k];setDigit(cells[k][0],t.charAt(t.length-2),first);setDigit(cells[k][1],t.charAt(t.length-1),first)}
+    first=false;
+    if(rem<=0){stopClock();toast('New slots are now open!');S.avail=null;setTimeout(viewBook,900)}
+  }
+  tick();CLK=setInterval(tick,1000);
+}
+function myt(ms,o){o=o||{};o.timeZone='Asia/Kuala_Lumpur';return new Date(ms).toLocaleString('en-MY',o)}
+function renderStatus(){
+  var st=S.status;if(!st||!$('#rel'))return;
+  var skew=st.now-Date.now(),nd=new Date(st.nextRelease+8*36e5),nm=MONTHS[(nd.getUTCMonth()+1)%12]+' '+(nd.getUTCMonth()+1>11?nd.getUTCFullYear()+1:nd.getUTCFullYear());
+  $('#rel').innerHTML='<section class="card rel fade"><div class="rl">'+nm+' slots open in</div><div class="clock" id="clk" aria-live="off"></div><p class="hint" style="text-align:center">'+myt(st.nextRelease,{weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'})+'</p></section>';
+  startClock(st.nextRelease,skew);
+  var q=(st.quotas||[]).filter(function(x){return x.limited}).map(function(x){var full=x.used>=x.limit,pc=x.limit?Math.min(100,x.used/x.limit*100):100;
+    return '<div class="qb fade'+(full?' full':'')+'"><div class="r"><b>'+monthName(x.month)+'</b><span>'+x.used+' / '+x.limit+' slots</span></div><div class="pg"><i style="width:'+pc+'%"></i></div><small>'+(full?'Limit reached. ':'')+'Limit is lifted on '+myt(x.liftsAt,{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+'; after that you can book without a limit.</small></div>'}).join('');
+  var fz=st.frozenUntil?warnBox('Bookings are frozen','You cancelled or transferred a slot, so new bookings are paused until <b>'+myt(st.frozenUntil,{day:'numeric',month:'long',year:'numeric',hour:'numeric',minute:'2-digit'})+'</b>. Contact the admin if you need it released early.'):'';
+  $('#qb').innerHTML=fz+q;
+}
 
 /* ---------- motion helpers ---------- */
 document.addEventListener('pointerdown',function(e){var b=e.target.closest&&e.target.closest('.btn');if(!b||b.disabled)return;var r=b.getBoundingClientRect(),d=Math.max(r.width,r.height),s=document.createElement('span');s.className='rip';s.style.cssText='width:'+d+'px;height:'+d+'px;left:'+(e.clientX-r.left-d/2)+'px;top:'+(e.clientY-r.top-d/2)+'px';b.appendChild(s);setTimeout(function(){s.remove()},650)});
